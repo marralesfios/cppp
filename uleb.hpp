@@ -1,13 +1,13 @@
 #pragma once
 #include<concepts>
-#include"object-view.hpp"
+#include"span.hpp"
 #include"bytearray.hpp"
 namespace cppp{
     // TODO: Standard ULEB support
     
     // Custom version of ULEB128, highest bit of each byte is the opposite of its normal value
     template<std::unsigned_integral T>
-    constexpr T muleb128_r(frozen_byte_view& b) noexcept{
+    constexpr T muleb128_r(frozen_byte_span& b) noexcept{
         T r = 0;
         std::byte v;
         std::uint16_t n = 0;
