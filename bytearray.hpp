@@ -2,44 +2,60 @@
 #include<initializer_list>
 #include<algorithm>
 #include<cstdint>
+#include<memory>
 #include<cmath>
 #include<span>
-#include"zeroing-field.hpp"
 #include"binary.hpp"
 namespace cppp{
     class bytes{
-        zeroing_field<std::byte*> _m;
-        zeroing_field<std::size_t> _l;
-        zeroing_field<std::size_t> _c;
-        constexpr void _reallocate(){
-            if(std::size_t cpc=*_c){
-                std::byte* nbuf = new std::byte[cpc];
-                std::copy(*_m,*_m+*_l,nbuf);
-                delete[] std::exchange(*_m,nbuf);
+        std::byte* m;
+        std::size_t l;
+        std::size_t c;
+        constexpr void _deallocate() noexcept{
+            if(m) std::allocator<std::byte>().deallocate(m,c);
+        }
+        constexpr void _reallocate(std::size_t to){
+            if(to){
+                std::byte* nbuf = std::allocator<std::byte>().allocate(to);
+                std::uninitialized_default_construct_n(nbuf,to);
+                std::copy_n(m,l,nbuf);
+                _deallocate();
+                m = nbuf;
             }else{
-                delete[] std::exchange(*_m,nullptr);
+                _deallocate();
+                m = nullptr;
             }
+            c = to;
         }
         public:
-            constexpr bytes() noexcept = default;
-            constexpr bytes(bytes&&) noexcept = default;
-            constexpr bytes& operator=(bytes&&) noexcept = default;
-            constexpr bytes(std::initializer_list<std::byte> b){
-                std::copy_n(b.begin(),b.size(),resb(b.size()));
+            constexpr bytes() noexcept : m(nullptr), l(0uz), c(0uz){}
+            constexpr bytes(const bytes&) = delete;
+            constexpr bytes(bytes&& other) noexcept : m(std::exchange(other.m,nullptr)), l(std::exchange(other.l,0uz)), c(std::exchange(other.c,0uz)){}
+            constexpr bytes& operator=(const bytes&) = delete;
+            constexpr bytes& operator=(bytes&& other) noexcept{
+                std::byte* tmp = std::exchange(other.m,nullptr);
+                _deallocate();
+                l = std::exchange(other.l,0uz);
+                c = std::exchange(other.c,0uz);
+                m = tmp;
+                return *this;
             }
-            constexpr bytes(frozenbuffer b){
+            constexpr bytes(std::initializer_list<std::byte> b) : m(nullptr), l(0uz), c(0uz){
+                std::ranges::copy(b,resb(b.size()));
+            }
+            constexpr bytes(frozenbuffer b) : m(nullptr), l(0uz), c(0uz){
                 append(b);
             }
             constexpr bool empty() const noexcept{
-                return *_l == 0uz;
+                return !l;
             }
             constexpr void append(frozenbuffer b){
-                std::copy_n(b.data(),b.size(),resb(b.size()));
+                std::ranges::copy(b,resb(b.size()));
             }
             constexpr std::byte* resb(std::size_t n){
-                std::size_t old_size = *_l;
-                resize(*_l+n);
-                return *_m+old_size;
+                std::size_t old_size = l;
+                resize(l+n);
+                return m+old_size;
             }
             constexpr void append(std::byte v){
                 *resb(1uz) = v;
@@ -52,72 +68,71 @@ namespace cppp{
                 write<I>(resb(sizeof(I)),v);
             }
             constexpr void reserve(std::size_t ns){
-                while(ns>*_c){
-                    *_c += std::max(*_c,1uz);
+                ns = std::bit_ceil(ns);
+                if(ns > c){
+                    _reallocate(ns);
                 }
-                _reallocate();
             }
             constexpr void resize(std::size_t ns){
                 reserve(ns);
-                _l = ns;
+                l = ns;
             }
             constexpr void resize(std::size_t ns,std::byte b){
                 reserve(ns);
-                if(ns>*_l){
-                    std::fill(*_m+*_l,*_m+ns,b);
+                if(ns>l){
+                    std::fill(m+l,m+ns,b);
                 }
-                _l = ns;
+                l = ns;
             }
             constexpr void clear(){
-                _c = _l = 0;
-                _reallocate();
+                _reallocate(0uz);
+                l = 0;
             }
             constexpr std::byte& operator[](std::size_t ind) noexcept{
-                return (*_m)[ind];
+                return m[ind];
             }
             constexpr const std::byte& operator[](std::size_t ind) const noexcept{
-                return (*_m)[ind];
+                return m[ind];
             }
             constexpr std::byte* data() noexcept{
-                return *_m;
+                return m;
             }
             constexpr const std::byte* data() const noexcept{
-                return *_m;
+                return m;
             }
             using iterator = std::byte*;
             using const_iterator = const std::byte*;
             constexpr iterator begin() noexcept{
-                return *_m;
+                return m;
             }
             constexpr const_iterator cbegin() const noexcept{
-                return *_m;
+                return m;
             }
             constexpr const_iterator begin() const noexcept{
-                return *_m;
+                return m;
             }
             constexpr iterator end() noexcept{
-                return *_m+*_l;
+                return m+l;
             }
             constexpr const_iterator cend() const noexcept{
-                return *_m+*_l;
+                return m+l;
             }
             constexpr const_iterator end() const noexcept{
-                return *_m+*_l;
+                return m+l;
             }
             constexpr std::size_t size() const noexcept{
-                return *_l;
+                return l;
             }
             constexpr std::size_t capacity() const noexcept{
-                return *_c;
+                return c;
             }
             constexpr void shrink_to_fit(){
-                if(*_l<*_c){
-                    _c = *_l;
-                    _reallocate();
+                if(std::size_t c2=std::bit_ceil(l);c2<c){
+                    _reallocate(c2);
                 }
             }
             constexpr ~bytes(){
-                delete[] *_m;
+                _deallocate();
             }
     };
 }
