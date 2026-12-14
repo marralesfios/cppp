@@ -1,6 +1,5 @@
 #pragma once
 #define CPPP_NOTHING
-#define CPPP_APPEND_SPACE(...) __VA_ARGS__ CPPP_NOTHING
 #define CPPP_THIS(...) __VA_ARGS__
 #define CPPP_PARSE_THIS_1(...) CPPP_THIS(CPPP_THIS(__VA_ARGS__))
 #define CPPP_PARSE_THIS_2(...) CPPP_PARSE_THIS_1(CPPP_PARSE_THIS_1(__VA_ARGS__))
@@ -32,6 +31,6 @@
 #define CPPP_PARSE_THIS_MAX(...) CPPP_PARSE_THIS_33554432(__VA_ARGS__)
 
 #define CPPP_name_FOR_EACH_() CPPP_FOR_EACH_
-#define CPPP_FOR_EACH_(fn,u,...) fn(u) __VA_OPT__(,CPPP_APPEND_SPACE(CPPP_name_FOR_EACH_)()(fn,__VA_ARGS__))
+#define CPPP_FOR_EACH_(fn,u,...) fn(u) __VA_OPT__(,CPPP_name_FOR_EACH_ CPPP_NOTHING()(fn,__VA_ARGS__))
 #define CPPP_FOR_EACH(fn,...) CPPP_PARSE_THIS(CPPP_FOR_EACH_(fn,__VA_ARGS__))
 #define CPPP_FOR_EACH_MAX(fn,...) CPPP_PARSE_THIS_MAX(CPPP_FOR_EACH_(fn,__VA_ARGS__))
