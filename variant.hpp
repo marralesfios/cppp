@@ -288,7 +288,7 @@ namespace cppp{
                     }
                 }
             }
-            variant& operator=(const variant& other) noexcept(info_t::is_nothrow_copy_assignable()){
+            variant& operator=(const variant& other) noexcept(!info_t::is_optional ||info_t::is_nothrow_copy_assignable()){
                 if(_tag == other._tag){
                     template for(constexpr const detail::etor_info<E>& ei : info_t::infos){
                         if constexpr(!is_void_type(ei.t)){
@@ -309,7 +309,7 @@ namespace cppp{
                 }
                 return *this;
             }
-            variant& operator=(variant&& other) noexcept(info_t::is_nothrow_move_assignable()){
+            variant& operator=(variant&& other) noexcept(!info_t::is_optional ||info_t::is_nothrow_move_assignable()){
                 if(_tag == other._tag){
                     template for(constexpr const detail::etor_info<E>& ei : info_t::infos){
                         if constexpr(!is_void_type(ei.t)){
@@ -509,8 +509,7 @@ namespace cppp{
                     }
                 }
             }
-            // TODO: revise noexcept specification
-            constexpr heap_variant& operator=(const heap_variant& other){
+            constexpr heap_variant& operator=(const heap_variant& other) noexcept(info_t::is_nothrow_copy_assignable()){
                 if(_tag == other._tag){
                     template for(constexpr const detail::etor_info<E>& ei : info_t::infos){
                         if constexpr(!is_void_type(ei.t)){
@@ -531,8 +530,7 @@ namespace cppp{
                 }
                 return *this;
             }
-            // TODO: revise noexcept specification
-            constexpr heap_variant& operator=(heap_variant&& other){
+            constexpr heap_variant& operator=(heap_variant&& other) noexcept(info_t::is_nothrow_move_assignable()){
                 if(_tag == other._tag){
                     template for(constexpr const detail::etor_info<E>& ei : info_t::infos){
                         if(ei.v == _tag){
