@@ -5,6 +5,7 @@
 #include<memory>
 #include"memory.hpp"
 namespace cppp{
+    struct default_construct_t{} constexpr inline default_construct;
     template<typename T>
     class fixed_array{
         T* buf;
@@ -30,6 +31,14 @@ namespace cppp{
             constexpr fixed_array(std::size_t sz) : buf(std::allocator<T>().allocate(sz)), len(sz){
                 try{
                     std::uninitialized_value_construct_n(buf,len);
+                }catch(...){
+                    std::allocator<T>().deallocate(buf,len);
+                    throw;
+                }
+            }
+            constexpr fixed_array(std::size_t sz,default_construct_t) : buf(std::allocator<T>().allocate(sz)), len(sz){
+                try{
+                    std::uninitialized_default_construct_n(buf,len);
                 }catch(...){
                     std::allocator<T>().deallocate(buf,len);
                     throw;
