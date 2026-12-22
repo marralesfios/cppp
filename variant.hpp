@@ -111,13 +111,19 @@ namespace cppp{
                 }else throw std::meta::exception(u8"cppp::variant: enumerator does not have an unambiguous type annotation"sv,etor);
             }
         }
-        template<std::size_t n>
-        struct store_value{
-            constexpr static std::size_t value = n;
-        };
-        template<bool b>
-        struct store_flag{
-            constexpr static bool value = b;
+        template<enumeration E>
+        struct annot_lookup{
+            private:
+                template<E v>
+                struct do_lookup;
+                consteval{
+                    for(std::meta::info etor : enumerators_of(^^E)){
+                        define_aggregate(substitute(^^do_lookup,{constant_of(etor)}),{data_member_spec(substitute(^^std::type_identity,{etor_type(etor)}),{.name="dummy"})});
+                    }
+                }
+            public:
+                template<E v>
+                using lookup = decltype(do_lookup<v>::dummy)::type;
         };
         template<typename E>
         struct etor_info{
@@ -125,54 +131,37 @@ namespace cppp{
             std::meta::info t;
         };
         template<typename E,etor_info<E> ...etor_infos>
-        class enum_info_base{
-            public:
-                constexpr static std::array<etor_info<E>,sizeof...(etor_infos)> infos{etor_infos...};
-            private:
-                template<E v>
-                struct _lookup;
-                consteval{
-                    using namespace std::literals;
-                    for(std::size_t i=0uz;i<infos.size();++i){
-                        define_aggregate(substitute(^^_lookup,{std::meta::reflect_constant(infos[i].v)}),{data_member_spec(substitute(^^store_value,{std::meta::reflect_constant(i)}),{.name=u8"_tag"sv})});
-                    }
+        struct enum_info_base{
+            constexpr static std::array<etor_info<E>,sizeof...(etor_infos)> infos{etor_infos...};
+            consteval static bool is_nothrow_copy_constructible() noexcept{
+                for(const detail::etor_info<E>& ei : infos){
+                    if(!is_nothrow_copy_constructible_type(ei.t)) return false;
                 }
-                template<E v>
-                constexpr static std::size_t member_lookup = decltype(_lookup<v>::_tag)::value;
-            public:
-                template<E v>
-                using lookup = [:infos[member_lookup<v>].t:];
-                template<E v>
-                constexpr static std::meta::info lookup_member = infos[member_lookup<v>].mem;
-                consteval static bool is_nothrow_copy_constructible() noexcept{
-                    for(const detail::etor_info<E>& ei : infos){
-                        if(!is_nothrow_copy_constructible_type(ei.t)) return false;
-                    }
-                    return true;
+                return true;
+            }
+            consteval static bool is_nothrow_move_constructible() noexcept{
+                for(const detail::etor_info<E>& ei : infos){
+                    if(!is_nothrow_move_constructible_type(ei.t)) return false;
                 }
-                consteval static bool is_nothrow_move_constructible() noexcept{
-                    for(const detail::etor_info<E>& ei : infos){
-                        if(!is_nothrow_move_constructible_type(ei.t)) return false;
-                    }
-                    return true;
+                return true;
+            }
+            constexpr static bool is_optional = is_void_type(infos[0uz].t);
+            consteval static bool is_nothrow_copy_assignable() noexcept{
+                if(!is_optional) return true;
+                if(!is_nothrow_copy_constructible()) return false;
+                for(const detail::etor_info<E>& ei : infos){
+                    if(!is_nothrow_copy_assignable_type(ei.t)) return false;
                 }
-                constexpr static bool is_optional = is_void_type(infos[0uz].t);
-                consteval static bool is_nothrow_copy_assignable() noexcept{
-                    if(!is_optional) return true;
-                    if(!is_nothrow_copy_constructible()) return false;
-                    for(const detail::etor_info<E>& ei : infos){
-                        if(!is_nothrow_copy_assignable_type(ei.t)) return false;
-                    }
-                    return true;
+                return true;
+            }
+            consteval static bool is_nothrow_move_assignable() noexcept{
+                if(!is_optional) return true;
+                if(!is_nothrow_move_constructible()) return false;
+                for(const detail::etor_info<E>& ei : infos){
+                    if(!is_nothrow_move_assignable_type(ei.t)) return false;
                 }
-                consteval static bool is_nothrow_move_assignable() noexcept{
-                    if(!is_optional) return true;
-                    if(!is_nothrow_move_constructible()) return false;
-                    for(const detail::etor_info<E>& ei : infos){
-                        if(!is_nothrow_move_assignable_type(ei.t)) return false;
-                    }
-                    return true;
-                }
+                return true;
+            }
         };
         template<typename E,std::size_t s,std::size_t a,etor_info<E> ...etor_infos>
         class inplace_enum_info_base : public enum_info_base<E,etor_infos...>{
@@ -212,6 +201,7 @@ namespace cppp{
             }
         };
     }
+    
     template<typename T>
     constexpr inline detail::etor_annot etor{.type = ^^T};
     struct uninitialize_t{} constexpr inline uninitialize;
@@ -261,7 +251,7 @@ namespace cppp{
         }
         public:
             template<E v>
-            using lookup = info_t::template lookup<v>;
+            using lookup = detail::annot_lookup<E>::template lookup<v>;
             variant() noexcept requires(info_t::is_optional) : _tag(access_constexpr_etor<info_t::infos[0uz].v>){}
             variant(uninitialize_t) noexcept{}
             template<E val,typename ...A> requires(!std::is_void_v<lookup<val>>)
@@ -330,7 +320,7 @@ namespace cppp{
                 }
                 return *this;
             }
-            explicit operator bool() requires(info_t::is_optional){
+            explicit operator bool() noexcept requires(info_t::is_optional){
                 return _tag != access_constexpr_etor<info_t::infos[0uz].v>;
             }
             E tag() const noexcept{
@@ -482,7 +472,7 @@ namespace cppp{
         }
         public:
             template<E v>
-            using lookup = info_t::template lookup<v>;
+            using lookup = detail::annot_lookup<E>::template lookup<v>;
             constexpr heap_variant() noexcept requires(info_t::is_optional) : data{}, _tag(access_constexpr_etor<info_t::infos[0uz].v>){}
             constexpr heap_variant(uninitialize_t) noexcept{}
             template<E val,typename ...A> requires(!std::is_void_v<lookup<val>>)
@@ -551,7 +541,7 @@ namespace cppp{
                 }
                 return *this;
             }
-            constexpr explicit operator bool() requires(info_t::is_optional){
+            constexpr explicit operator bool() noexcept requires(info_t::is_optional){
                 return _tag != access_constexpr_etor<info_t::infos[0uz].v>;
             }
             constexpr E tag() const noexcept{
