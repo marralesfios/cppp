@@ -46,9 +46,9 @@ namespace cppp{
             template<E val>
             __error_type& get() noexcept;
             template<typename Fn>
-            __error_type visit(Fn&& fn);
-            template<typename Fn>
             __error_type visit(Fn&& fn) const;
+            template<typename Fn>
+            __error_type visit(Fn&& fn);
             ~variant();
     };
     template<enumeration E>
@@ -75,9 +75,9 @@ namespace cppp{
             template<E val>
             constexpr __error_type& get() noexcept;
             template<typename Fn>
-            constexpr __error_type visit(Fn&& fn);
-            template<typename Fn>
             constexpr __error_type visit(Fn&& fn) const;
+            template<typename Fn>
+            constexpr __error_type visit(Fn&& fn);
             constexpr ~heap_variant();
     };
 }
@@ -362,7 +362,7 @@ namespace cppp{
                 return _get<lookup<val>>();
             }
             template<typename Fn>
-            decltype(auto) visit(Fn&& fn){
+            decltype(auto) visit(Fn&& fn) const{
                 template for(constexpr const detail::etor_info<E>& ei : info_t::infos){
                     if(ei.v == _tag){
                         if constexpr(is_void_type(ei.t)){
@@ -375,7 +375,7 @@ namespace cppp{
                 unreachable();
             }
             template<typename Fn>
-            decltype(auto) visit(Fn&& fn) const{
+            decltype(auto) visit(Fn&& fn){
                 template for(constexpr const detail::etor_info<E>& ei : info_t::infos){
                     if(ei.v == _tag){
                         if constexpr(is_void_type(ei.t)){
@@ -587,7 +587,7 @@ namespace cppp{
                 return _get<lookup<val>>();
             }
             template<typename Fn>
-            constexpr decltype(auto) visit(Fn&& fn){
+            constexpr decltype(auto) visit(Fn&& fn) const{
                 template for(constexpr const detail::etor_info<E>& ei : info_t::infos){
                     if(ei.v == _tag){
                         if constexpr(is_void_type(ei.t)){
@@ -600,7 +600,7 @@ namespace cppp{
                 unreachable();
             }
             template<typename Fn>
-            constexpr decltype(auto) visit(Fn&& fn) const{
+            constexpr decltype(auto) visit(Fn&& fn){
                 template for(constexpr const detail::etor_info<E>& ei : info_t::infos){
                     if(ei.v == _tag){
                         if constexpr(is_void_type(ei.t)){
@@ -618,3 +618,110 @@ namespace cppp{
     };
 }
 #endif
+namespace cppp{
+    enum class ConstnessMode{
+        FALSE,TRUE,PROPAGATE
+    };
+    namespace detail{
+        template<typename T,ConstnessMode mode,bool outer_const>
+        using opt_const_t =
+        #ifdef __INTELLISENSE__
+        std::conditional_t<mode == ConstnessMode::FALSE,T,std::conditional_t<mode == ConstnessMode::TRUE,const T,std::conditional_t<outer_const,const T,T>>>;
+        #else
+        [:[]consteval static{
+            switch(mode){
+                using enum ConstnessMode;
+                case FALSE: return ^^T;
+                case TRUE: return ^^const T;
+                case PROPAGATE: return outer_const ? ^^const T : ^^T;
+            }
+        }():];
+        #endif
+        template<enumeration E,ConstnessMode cmode,typename T>
+        struct compatible_etor{
+            template<E val>
+            constexpr static void*(*convert)(T*) = [](T* p)static -> void* {
+                return static_cast<detail::opt_const_t<typename annot_lookup<E>::template lookup<val>,cmode,false>*>(p);
+            };
+            E val;
+            void*(*convfn)(T*);
+            consteval compatible_etor(E val) : val(val), convfn(extract<void*(*)(T*)>(substitute(^^convert,{std::meta::reflect_constant(val)}))){}
+        };
+    }
+    struct unchecked_tag_construct_t{} constexpr inline unchecked_tag_construct;
+    template<enumeration E,ConstnessMode cmode>
+    class pointer_variant{
+        E _tag;
+        void* data;
+        public:
+            template<E v>
+            using lookup = detail::annot_lookup<E>::template lookup<v>;
+            constexpr pointer_variant() noexcept : data(nullptr){}
+            constexpr pointer_variant(uninitialize_t) noexcept;
+            template<typename T>
+            constexpr pointer_variant(std::type_identity_t<detail::compatible_etor<E,cmode,T>> val,T* p) noexcept : _tag(val.val), data(val.convfn(p)){}
+            constexpr pointer_variant(unchecked_tag_construct_t,E val,detail::opt_const_t<void,cmode,false>* p) noexcept : _tag(val.val), data(p){}
+            template<E val>
+            constexpr pointer_variant(in_place_etor_t<val>,detail::opt_const_t<lookup<val>,cmode,false>* p) noexcept : _tag(val), data(p){}
+            constexpr explicit operator bool() const noexcept{
+                return data;
+            }
+            constexpr E tag() const noexcept{
+                CPPP_ASSERT(data);
+                return _tag;
+            }
+            constexpr std::nullptr_t initialize() noexcept{
+                data = nullptr;
+                return nullptr;
+            }
+            constexpr detail::opt_const_t<void,cmode,false>* initialize(unchecked_tag_construct_t,E val,detail::opt_const_t<void,cmode,false>* p) noexcept{
+                _tag = val;
+                data = p;
+                return data;
+            }
+            template<E val>
+            constexpr detail::opt_const_t<lookup<val>,cmode,false>& initialize(detail::opt_const_t<lookup<val>,cmode,false>* p) noexcept{
+                _tag = val;
+                data = p;
+                return get<val>();
+            }
+            constexpr void reset() noexcept{
+                data = nullptr;
+            }
+            constexpr detail::opt_const_t<void,cmode,false>* emplace(unchecked_tag_construct_t,E val,detail::opt_const_t<void,cmode,false>* p) noexcept{
+                return initialize(val,p);
+            }
+            template<E val>
+            constexpr detail::opt_const_t<lookup<val>,cmode,false>& emplace(detail::opt_const_t<lookup<val>,cmode,false>* p){
+                return initialize<val>(p);
+            }
+            template<E val>
+            constexpr detail::opt_const_t<lookup<val>,cmode,true>& get() const noexcept{
+                CPPP_ASSERT(_tag == val);
+                return *static_cast<detail::opt_const_t<lookup<val>,cmode,true>*>(data);
+            }
+            template<E val>
+            constexpr detail::opt_const_t<lookup<val>,cmode,false>& get() noexcept{
+                CPPP_ASSERT(_tag == val);
+                return *static_cast<detail::opt_const_t<lookup<val>,cmode,false>*>(data);
+            }
+            template<typename Fn>
+            constexpr decltype(auto) visit(Fn&& fn) const{
+                template for(constexpr std::meta::info ei : enumerators_of(^^E)){
+                    if([:ei:] == _tag){
+                        return std::forward<Fn>(fn)(get<([:ei:])>());
+                    }
+                }
+                unreachable();
+            }
+            template<typename Fn>
+            constexpr decltype(auto) visit(Fn&& fn){
+                template for(constexpr std::meta::info ei : enumerators_of(^^E)){
+                    if([:ei:] == _tag){
+                        return std::forward<Fn>(fn)(get<([:ei:])>());
+                    }
+                }
+                unreachable();
+            }
+    };
+}
