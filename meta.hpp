@@ -5,7 +5,7 @@ namespace cppp{
     template<typename M,typename T>
     consteval std::meta::info reflect_member(M T::* member){
         using namespace std::literals;
-        for(std::meta::info item : members_of(^^T,std::meta::access_context::unprivileged())){
+        for(std::meta::info item : members_of(^^T,std::meta::access_context::unchecked())){
             try{
                 if(!is_static_member(item) && extract<M T::*>(item) == member){
                     return item;
